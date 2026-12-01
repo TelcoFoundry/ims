@@ -1,0 +1,17 @@
+{
+  "numbers": {
+    "+19995550001": "sip:alice@ims.local",
+    "+19995550002": "sip:bob@ims.local"
+  },
+  "sipDomains": {
+    "ims.local": "_sip._udp.ims.local"
+  },
+  "srv": {
+    "_sip._udp.ims.local": ["icscf.ims.local:5061"]
+  },
+  "a": {
+    "icscf.ims.local": "127.0.0.1",
+    "scscf.ims.local": "127.0.0.1",
+    "pcscf.ims.local": "127.0.0.1"
+  }
+}

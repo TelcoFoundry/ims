@@ -1,0 +1,131 @@
+{{- /*
+One Deployment + Service per NF from .Values.nfs. All control-plane
+NFs are plain Deployments — the stateless contract means pod identity
+carries nothing (docs/ARCHITECTURE-AT-500M.md §3); the statestore is
+the deliberate single stateful stand-in (its production replacement
+is a Valkey cluster behind the same HTTP surface).
+*/ -}}
+{{- $root := . -}}
+{{- range .Values.nfs }}
+{{- $nf := . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mmt-ims-{{ $nf.name }}
+  labels:
+    app.kubernetes.io/name: {{ $nf.name }}
+    app.kubernetes.io/part-of: mmt-ims
+    app.kubernetes.io/instance: {{ $root.Release.Name }}
+spec:
+  replicas: {{ $nf.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $nf.name }}
+      app.kubernetes.io/instance: {{ $root.Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $nf.name }}
+        app.kubernetes.io/part-of: mmt-ims
+        app.kubernetes.io/instance: {{ $root.Release.Name }}
+    spec:
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $root.Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: {{ $nf.name }}
+          image: "{{ $root.Values.image.registry }}/{{ $root.Values.image.repositoryPrefix }}{{ $nf.name }}:{{ $root.Values.image.tag | default $root.Chart.AppVersion }}"
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $root.Values.containerSecurityContext | nindent 12 }}
+          env:
+            - name: IMS_HOME_DOMAIN
+              value: {{ $root.Values.global.homeDomain | quote }}
+            - name: STATE_ENDPOINT
+              value: {{ $root.Values.global.stateEndpoint | quote }}
+            - name: IMS_DNS_SERVER
+              value: {{ $root.Values.global.dnsServer | quote }}
+            - name: IMS_ENUM_ZONE
+              value: {{ $root.Values.global.enumZone | quote }}
+            - name: MNS_ENDPOINT
+              value: {{ $root.Values.global.mnsEndpoint | quote }}
+            {{- if eq $nf.name "scscf" }}
+            - name: SCSCF_CHF_ENDPOINT
+              value: {{ $root.Values.global.chfEndpoint | quote }}
+            {{- end }}
+            {{- range $k, $v := $nf.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          ports:
+            {{- with $nf.sip }}
+            - name: sip
+              containerPort: {{ .port }}
+              protocol: UDP
+            {{- end }}
+            {{- with $nf.app }}
+            - name: app
+              containerPort: {{ .port }}
+              protocol: TCP
+            {{- end }}
+            - name: probe
+              containerPort: 8081
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          livenessProbe:
+            httpGet: { path: /healthz, port: probe }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: probe }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            {{- toYaml $root.Values.resources | nindent 12 }}
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mmt-ims-{{ $nf.name }}
+  labels:
+    app.kubernetes.io/name: {{ $nf.name }}
+    app.kubernetes.io/part-of: mmt-ims
+    app.kubernetes.io/instance: {{ $root.Release.Name }}
+spec:
+  {{- if eq $nf.name "pcscf" }}
+  type: {{ $root.Values.pcscfServiceType }}
+  {{- else }}
+  type: ClusterIP
+  {{- end }}
+  selector:
+    app.kubernetes.io/name: {{ $nf.name }}
+    app.kubernetes.io/instance: {{ $root.Release.Name }}
+  ports:
+    {{- with $nf.sip }}
+    - name: sip
+      port: {{ .port }}
+      targetPort: sip
+      protocol: UDP
+    {{- end }}
+    {{- with $nf.app }}
+    - name: app
+      port: {{ .port }}
+      targetPort: app
+      protocol: TCP
+    {{- end }}
+    - name: probe
+      port: 8081
+      targetPort: probe
+      protocol: TCP
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+      protocol: TCP
+{{- end }}

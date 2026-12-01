@@ -1,0 +1,110 @@
+# mmt-ims chart values. One Deployment+Service per NF, rendered from
+# the `nfs` list by templates/nf.yaml. Env-var-only configuration —
+# the same contract as the binaries (nf/*/app.go).
+#
+# Cross-namespace integration endpoints (BSS/OSS seams) live under
+# `global` so one override flips the whole core between "standalone"
+# ("" everywhere = every integration a no-op) and "integrated".
+
+image:
+  registry: ghcr.io/makemytechnology
+  # Per-NF images built from deploy/Dockerfile with --build-arg NF=<name>:
+  # ghcr.io/makemytechnology/mmt-ims-<name>:<tag>
+  repositoryPrefix: mmt-ims-
+  tag: ""            # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+global:
+  homeDomain: ims.local
+  stateEndpoint: http://mmt-ims-statestore:7000
+  dnsServer: mmt-ims-enumdns:5399
+  enumZone: e164.arpa
+  # BSS/OSS seams — "" disables the integration (byte-identical no-op).
+  mnsEndpoint: http://mns-northbound.bss-oss.svc.cluster.local:8080
+  chfEndpoint: http://charging-mediation.bss-oss.svc.cluster.local:8080
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { cpu: "1", memory: 512Mi }
+
+# The P-CSCF is the UE-facing edge: switch to LoadBalancer to expose
+# Gm outside the cluster.
+pcscfServiceType: ClusterIP
+
+# One entry per NF. `sip` renders a UDP service port; `app` a TCP
+# one. Probe (8081) and metrics (9090) are uniform inside the pod.
+nfs:
+  - name: statestore
+    app: { port: 7000 }
+    env:
+      STATESTORE_ADDR: ":7000"
+      STATESTORE_PROBE_ADDR: ":8081"
+  - name: hss
+    app: { port: 3868 }
+    env:
+      HSS_CX_ADDR: ":3868"
+      HSS_PROBE_ADDR: ":8081"
+      HSS_METRICS_ADDR: ":9090"
+  - name: enumdns
+    sip: { port: 5399 }   # DNS/UDP rides the same udp port mechanism
+    env:
+      ENUMDNS_ADDR: "0.0.0.0:5399"
+      ENUMDNS_PROBE_ADDR: ":8081"
+      ENUMDNS_METRICS_ADDR: ":9090"
+  - name: mgcf
+    sip: { port: 5065 }
+    env:
+      MGCF_SIP_HOST: "mmt-ims-mgcf"
+      MGCF_SIP_PORT: "5065"
+      MGCF_PROBE_ADDR: ":8081"
+      MGCF_METRICS_ADDR: ":9090"
+  - name: bgcf
+    sip: { port: 5064 }
+    env:
+      BGCF_SIP_HOST: "mmt-ims-bgcf"
+      BGCF_SIP_PORT: "5064"
+      BGCF_ROUTES: "*=sip:mmt-ims-mgcf:5065"
+      BGCF_PROBE_ADDR: ":8081"
+      BGCF_METRICS_ADDR: ":9090"
+  - name: scscf
+    sip: { port: 5062 }
+    env:
+      SCSCF_SIP_HOST: "mmt-ims-scscf"
+      SCSCF_SIP_PORT: "5062"
+      SCSCF_HSS_ADDR: "mmt-ims-hss:3868"
+      SCSCF_ICSCF_URI: "sip:mmt-ims-icscf:5061;lr"
+      SCSCF_BGCF_URI: "sip:mmt-ims-bgcf:5064;lr"
+      SCSCF_PROBE_ADDR: ":8081"
+      SCSCF_METRICS_ADDR: ":9090"
+  - name: icscf
+    sip: { port: 5061 }
+    env:
+      ICSCF_SIP_HOST: "mmt-ims-icscf"
+      ICSCF_SIP_PORT: "5061"
+      ICSCF_HSS_ADDR: "mmt-ims-hss:3868"
+      ICSCF_SCSCF_SET: "sip:mmt-ims-scscf:5062"
+      ICSCF_PROBE_ADDR: ":8081"
+      ICSCF_METRICS_ADDR: ":9090"
+  - name: pcscf
+    sip: { port: 5060 }
+    env:
+      PCSCF_SIP_HOST: "mmt-ims-pcscf"
+      PCSCF_SIP_PORT: "5060"
+      PCSCF_ICSCF_URI: "sip:mmt-ims-icscf:5061;lr"
+      PCSCF_PROBE_ADDR: ":8081"
+      PCSCF_METRICS_ADDR: ":9090"

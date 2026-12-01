@@ -1,0 +1,74 @@
+# Copyright (c) 2026 MakeMyTechnology. All rights reserved.
+#
+# The lab core as containers — identical wiring to run-lab.{sh,ps1}.
+# host network mode keeps SIP/UDP Via addresses honest without a SIP
+# ALG; for bridged setups give each NF its own address and set
+# <NF>_SIP_HOST accordingly.
+services:
+  statestore:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: statestore } }
+    network_mode: host
+    environment: [ STATESTORE_ADDR=:7000 ]
+
+  hss:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: hss } }
+    network_mode: host
+    environment:
+      - HSS_CX_ADDR=:3868
+      - HSS_PROVISION_FILE=/provision.json
+      - STATE_ENDPOINT=http://127.0.0.1:7000
+    volumes: [ ./provision.sample.json:/provision.json:ro ]
+    depends_on: [ statestore ]
+
+  enumdns:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: enumdns } }
+    network_mode: host
+    environment:
+      - ENUMDNS_ADDR=127.0.0.1:5399
+      - ENUM_ZONE_FILE=/zone.json
+    volumes: [ ./enum-zone.sample.json:/zone.json:ro ]
+
+  mgcf:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: mgcf } }
+    network_mode: host
+    environment: [ MGCF_SIP_PORT=5065 ]
+
+  bgcf:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: bgcf } }
+    network_mode: host
+    environment:
+      - BGCF_SIP_PORT=5064
+      - BGCF_ROUTES=*=sip:127.0.0.1:5065
+
+  scscf:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: scscf } }
+    network_mode: host
+    environment:
+      - SCSCF_SIP_PORT=5062
+      - SCSCF_HSS_ADDR=127.0.0.1:3868
+      - SCSCF_ICSCF_URI=sip:127.0.0.1:5061;lr
+      - SCSCF_BGCF_URI=sip:127.0.0.1:5064;lr
+      - IMS_HOME_DOMAIN=ims.local
+      - IMS_DNS_SERVER=127.0.0.1:5399
+      - STATE_ENDPOINT=http://127.0.0.1:7000
+    depends_on: [ hss, statestore ]
+
+  icscf:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: icscf } }
+    network_mode: host
+    environment:
+      - ICSCF_SIP_PORT=5061
+      - ICSCF_HSS_ADDR=127.0.0.1:3868
+      - ICSCF_SCSCF_SET=sip:127.0.0.1:5062
+      - IMS_HOME_DOMAIN=ims.local
+    depends_on: [ hss ]
+
+  pcscf:
+    build: { context: .., dockerfile: deploy/Dockerfile, args: { NF: pcscf } }
+    network_mode: host
+    environment:
+      - PCSCF_SIP_PORT=5060
+      - PCSCF_ICSCF_URI=sip:127.0.0.1:5061;lr
+      - IMS_HOME_DOMAIN=ims.local
+      - STATE_ENDPOINT=http://127.0.0.1:7000
+    depends_on: [ icscf, statestore ]

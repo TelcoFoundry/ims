@@ -1,0 +1,22 @@
+{
+  "subscribers": [
+    {
+      "impi": "001010000000001@ims.local",
+      "k": "465b5ce8b199b49faa5f0a2ee238a6bc",
+      "opc": "cd63cb71954a9f4e48a5994e37a02baf",
+      "amf": "8000",
+      "sqn": 32,
+      "impus": ["sip:alice@ims.local", "tel:+19995550001"],
+      "msisdn": "+19995550001"
+    },
+    {
+      "impi": "001010000000002@ims.local",
+      "k": "fec86ba6eb707ed08905757b1bb44b8f",
+      "opc": "1006020f0a478bf6b699f15c062e42b3",
+      "amf": "8000",
+      "sqn": 64,
+      "impus": ["sip:bob@ims.local", "tel:+19995550002"],
+      "msisdn": "+19995550002"
+    }
+  ]
+}

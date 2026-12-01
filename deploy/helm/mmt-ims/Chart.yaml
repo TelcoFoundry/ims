@@ -1,0 +1,11 @@
+apiVersion: v2
+name: mmt-ims
+description: >-
+  mmt-ims-core — carrier-grade IMS core (P/I/S-CSCF, HSS/Cx, BGCF,
+  MGCF, ENUM/DNS, statestore). Deployed by the mmt-bss-oss Argo
+  project (deploy/argocd/apps/ims.yaml in that repo) into the `ims`
+  namespace; the BSS/OSS NetworkPolicies name that namespace.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
